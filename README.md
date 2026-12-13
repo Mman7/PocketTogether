@@ -33,6 +33,7 @@ PocketTogether is a Flutter mobile app for recording and reviewing shared expens
 - [Testing](#testing)
 - [Engineering decisions](#engineering-decisions)
 - [Limitations and roadmap](#limitations-and-roadmap)
+- [Further documentation](#further-documentation)
 - [Contributing](#contributing)
 - [License](#license)
 
@@ -71,6 +72,7 @@ Room creation, membership changes, expense mutations, activity records, summary 
 - Categorize expenses and optionally add notes.
 - Record transfer method and recipient for transfer expenses.
 - Split an expense across room members using exact integer cents.
+- Record transfers as settlement transactions; client spending charts exclude them, while backend payer/room summary counters currently include them.
 - Review an expense history with search, category, member, and month filtering.
 
 ### Statistics and activity
@@ -79,7 +81,7 @@ Room creation, membership changes, expense mutations, activity records, summary 
 - Payer all-time and monthly totals.
 - Spending-by-category and spending-by-member charts in the statistics view.
 - Cursor-paginated activity timeline with `all`, `expenses`, and `members` filters.
-- Supported activity events include room creation, expense creation/update/deletion, member joining, and member removal.
+- Supported activity events include room creation/rename, expense creation/update/deletion, member joining, and member removal.
 
 ### Notifications
 
@@ -307,10 +309,11 @@ All callables are deployed in `us-central1` and require Firebase Auth unless not
 
 | Function | Request | Response | Authorization and side effects |
 | --- | --- | --- | --- |
-| `createRoom` | `{ name, currency? }` | `{ roomId, inviteCode, expiresAt }` | Any signed-in user. Validates a 1-80 character name, defaults invalid currency to `MYR`, and creates the room, owner membership, `room_created` activity, and one-day invite in a transaction. |
+| `createRoom` | `{ name, currency? }` | `{ roomId, inviteCode, expiresAt }` | Any signed-in user. Validates a trimmed 1-20 character name, defaults missing currency to `MYR`, and requires a three-letter uppercase currency code when supplied. Creates the room, owner membership, `room_created` activity, and one-day invite in a transaction. |
 | `createRoomInvite` | `{ roomId }` | `{ inviteCode, expiresAt }` | Room owner only. Creates an active one-day invite. |
 | `joinRoom` | `{ inviteCode, eventId? }` | `{ roomId, status: "joined" \| "already-member" }` | Signed-in user with a valid active, unexpired invite. Adds membership and a `member_joined` activity when needed, then notifies other members. |
 | `getRoomMembers` | `{ roomId }` | Array of `{ userId, displayName, role, joinedAt }` | Room members only. Reads membership documents and profile names through the Admin SDK. |
+| `renameRoom` | `{ roomId, name }` | `{ roomId, name }` | Room owner only. Requires a trimmed 1-20 character name and logs `room_renamed`. |
 | `removeRoomMember` | `{ roomId, memberId, eventId? }` | `{ roomId, memberId }` | Room owner only; the owner cannot remove themself. Deletes membership, removes the ID from `memberIds`, and logs `member_removed`. |
 | `deleteRoom` | `{ roomId }` | `{ roomId }` | Room owner only. Deletes room members, expenses, activity logs, related invites, and the room document in bounded batches. |
 | `createExpense` | Full expense input including `roomId`, `expenseId`, `amountInCents`, `category`, payer, creator, splits, and `expenseDate` | `{ expenseId }` | Signed-in room member. Validates exact positive integer cents, participant membership, and creator identity; writes the expense, summaries, activity, and notifications. Repeating the same ID and payload is safe. |
@@ -500,6 +503,15 @@ There is no checked-in end-to-end mobile test suite, no emulator seed script, an
 - Add direct deep links to a room or expense.
 - Add activity unread state and richer filtering.
 - Review offline mutation behavior; current Firestore streams preserve cached reads, while shared writes remain callable-server operations.
+
+## Further documentation
+
+- [Ledger and statistics behavior](module_doc/ledger-and-statistics.md): how payer totals, splits, transfers, and chart periods are interpreted.
+- [Firebase development and operations](module_doc/firebase-operations.md): emulator setup, deployment, and the summary-rebuild maintenance procedure.
+- [Push notification contract](module_doc/notifications.md): supported events, payloads, token lifecycle, and navigation behavior.
+- [Callable Cloud Functions API](module_doc/callable-api.md): request/response shapes, authorization, and side effects.
+- [Flutter project structure](module_doc/file_structure.md) and [feature architecture](module_doc/feature_architecture.md).
+- [Cloud Functions module architecture](functions/module-architecture.md).
 
 ## Contributing
 

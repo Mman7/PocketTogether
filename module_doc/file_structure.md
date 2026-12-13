@@ -1,203 +1,70 @@
-# Flutter Finance App — Architecture
-<!-- FYI: cubit doesnt know the repo layer logic, it only call the method that repo provided -->
+# Flutter project structure
 
-## Tech Stack
-
-- Flutter
-- Dart
-- Firebase Authentication
-- Cloud Firestore
-- Firebase Cloud Functions
-- Firebase Cloud Messaging (FCM)
-- Cubit
-- GoRouter
-
-## Architecture
-
-This project uses a **Feature-first + Layered Architecture**.
-
-```text
-UI / Page
-    ↓
-Cubit
-    ↓
-Repository contract
-    ↓
-Firebase repository implementation
-    ↓
-Firestore reads / callable Cloud Functions
-```
-
-### Main Layers
-
-#### Presentation
-
-Contains UI and state management.
-
-```text
-presentation/
-├── cubit/
-├── pages/
-└── widgets/
-```
-
-- `pages/` — Screens
-- `widgets/` — Reusable UI components
-- `cubit/` — State management and application flow
-
-#### Models
-
-Defines the application's data structures.
-
-```text
-models/
-├── expense.dart
-├── room.dart
-└── profile.dart
-```
-
-#### Data
-
-Handles data access.
-
-```text
-data/
-├── expense_repository.dart
-└── firebase_expense_repository.dart
-```
-
-- `Repository` — Defines available operations
-- `FirebaseRepository` — Implements Firestore reads and callable Function writes
-
-#### Services
-
-Contains reusable business logic that should not belong inside the UI or Cubit.
-
-Example:
-
-```text
-settlement/
-└── services/
-    └── settlement_calculator.dart
-```
-
-## Project Structure
+The Flutter client is organized by feature. Each feature keeps its models, data contracts/adapters, and presentation code together. The paths below reflect the current repository.
 
 ```text
 lib/
-├── main.dart
-│
+├── main.dart                         # Firebase bootstrap and emulator wiring
+├── firebase_options.dart             # Generated Firebase client configuration
 ├── app/
-│   ├── app.dart
-│   ├── router.dart
+│   ├── app.dart                       # Dependency composition, router, app shell
 │   └── theme/
-│
 ├── core/
-│   ├── constants/
-│   ├── errors/
-│   ├── firebase/
-│   ├── notifications/
-│   ├── utils/
-│   └── widgets/
-│
+│   └── notifications/                # FCM token lifecycle and message handling
 ├── features/
 │   ├── auth/
-│   ├── rooms/
 │   ├── expenses/
-│   ├── statistics/
-│   ├── settlement/
-│   ├── activity/
-│   └── profile/
-│
+│   ├── profile/
+│   ├── rooms/
+│   └── statistics/
 └── shared/
-    ├── enums/
-    └── extensions/
+    └── presentation/                 # Reusable presentation widgets/formatters
+
+test/
+├── features/                         # Feature tests
+├── core/                              # Core behavior tests
+└── support/                           # Fake repositories and test app setup
+
+functions/
+├── src/
+│   ├── expenses/                     # Expense callable, validation, service, persistence
+│   ├── rooms/                        # Room callable, validation, service, persistence
+│   ├── notifications/                # Shared FCM sending
+│   ├── expenses.ts                   # Compatibility exports
+│   ├── rooms.ts                      # Compatibility exports
+│   ├── notifications.ts              # Compatibility exports
+│   └── index.ts                      # Deployed function exports
+└── test/
 ```
 
-## Data Flow
+## Flutter feature contents
 
-For example, adding an expense:
+Most features use some subset of these folders:
 
 ```text
-AddExpensePage
-      ↓
-ExpensesCubit
-      ↓
-ExpenseRepository
-    ├── watch/read expenses → Cloud Firestore
-    └── create/update/delete → Callable Cloud Functions
+feature/
+├── data/                             # Repository contract and Firebase adapter
+├── models/                           # Feature data models
+└── presentation/
+    ├── cubit/                        # State and asynchronous feature actions
+    ├── pages/                        # Screen-level UI
+    └── widgets/                      # Feature-specific UI components
 ```
 
-Realtime data flows back through the same layers:
+Not every feature has all these folders. For example, statistics has a domain calculation and data repository, while profile has a smaller presentation/data surface.
+
+## Backend feature contents
+
+Room and expense Functions currently use these files in their respective directories:
 
 ```text
-Firestore
-    ↓
-Repository
-    ↓
-Cubit
-    ↓
-State
-    ↓
-UI
+<feature>/
+├── <feature>.functions.ts            # Firebase callable registration
+├── <feature>.controller.ts            # Auth, parse, and call service
+├── <feature>.schema.ts                # Runtime request validation
+├── <feature>.service.ts               # Use cases and business rules
+├── <feature>.repository.ts            # Firestore persistence helpers
+└── <feature>.types.ts                 # TypeScript contracts
 ```
 
-Expense mutations are authoritative on the backend. Cloud Functions validate
-the request, check room membership, write the expense, and update summaries in
-one Firestore transaction. Flutter reads the resulting expense and summary
-documents through repository implementations.
-
-The statistics data layer is split into focused files:
-
-```text
-features/statistics/data/
-├── expense_statistics_model.dart
-├── expense_statistics_repository.dart
-└── firebase_expense_statistics_repository.dart
-```
-
-Room entry screens are also kept as separate page files:
-
-```text
-features/rooms/presentation/pages/
-├── create_room_page.dart
-├── room_created_page.dart
-└── join_room_page.dart
-```
-
-## Principles
-
-- UI should not directly access Firestore.
-- Cubit manages state and application flow.
-- Repository handles data access.
-- Models represent application data.
-- Complex business logic should be separated into services.
-- Firebase Security Rules handle authorization and data protection.
-- Keep the architecture simple and avoid unnecessary abstraction.
-
-features/
-└── expenses/
-    ├── data/
-    │   ├── expense_repository.dart
-    │   └── expense_repository_impl.dart
-    │
-    ├── models/
-    │   └── expense.dart
-    │
-    └── presentation/
-        ├── cubit/
-        │   ├── expense_cubit.dart
-        │   └── expense_state.dart
-        │
-        ├── pages/
-        │   ├── expenses_page.dart
-        │   ├── add_expense_page.dart
-        │   └── expense_detail_page.dart
-        │
-        └── widgets/
-            ├── expense_card.dart
-            └── category_bottom_sheet.dart
-
-Each feature keeps its Cubit under `presentation/cubit/`. Auth uses its Cubit
-to call `AuthRepository` and emit loading, success, and failure states. Other
-feature Cubits should be added as their repository-backed workflows are built.
+`functions/module-architecture.md` describes the backend dependency boundaries. The other guides in this directory cover ledger semantics, Firebase operations, notifications, and callable APIs. The app architecture and data flows are summarized in the repository README.
