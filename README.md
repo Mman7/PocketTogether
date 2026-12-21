@@ -92,23 +92,6 @@ Firebase Cloud Messaging is implemented for expense-created, expense-updated, an
 - Tapping a notification opens the rooms screen; expense notifications select the history tab.
 - Background message handling initializes Firebase. The repository does not implement a separate local notification UI for background messages.
 
-## Screenshots
-
-The repository does not currently include screenshots. These paths are placeholders for future captures:
-
-| Screen | Suggested path |
-| --- | --- |
-| Authentication | `docs/images/authentication.png` |
-| Rooms home | `docs/images/rooms-home.png` |
-| Room details | `docs/images/room-details.png` |
-| Add expense | `docs/images/add-expense.png` |
-| Expense history | `docs/images/history.png` |
-| Statistics | `docs/images/statistics.png` |
-| Members | `docs/images/members.png` |
-| Activity timeline | `docs/images/activity.png` |
-
-Add real images to `docs/images/` and update this table when screenshots are available. Do not commit credentials or personal data in screenshots.
-
 ## Technology stack
 
 ### Mobile application
