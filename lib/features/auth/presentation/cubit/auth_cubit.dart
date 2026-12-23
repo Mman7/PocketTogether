@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:pocket_together/features/auth/models/auth_user.dart'
+    as auth_data;
 
 import '../../data/auth_repository.dart' as auth_data;
 import '../../data/firebase_auth_repository.dart';
@@ -56,7 +58,6 @@ class AuthCubit extends Cubit<AuthState> {
       _perform(
         () async {
           await _authRepository.signIn(email: email, password: password);
-          await _ensureProfileExists();
         },
         'Unable to sign in. Try again.',
         validateSession: true,
@@ -65,7 +66,6 @@ class AuthCubit extends Cubit<AuthState> {
   Future<void> signInWithGoogle() => _perform(
     () async {
       await _authRepository.signInWithGoogle();
-      await _ensureProfileExists();
     },
     'Unable to sign in with Google. Try again.',
     validateSession: true,
@@ -147,26 +147,11 @@ class AuthCubit extends Cubit<AuthState> {
 
     emit(const AuthValidatingProfile());
     try {
-      final profile = await _profileRepository.getProfile(currentUser.uid);
-      if (profile == null) {
-        try {
-          await _ensureProfileExists();
-          final firebaseUser = _firebaseAuth?.currentUser;
-          if (firebaseUser != null) {
-            emit(Authenticated(firebaseUser));
-          } else {
-            emit(AuthenticatedSession(currentUser));
-          }
-        } catch (_) {
-          emit(
-            const AuthValidationError(
-              message: 'Unable to restore your profile. Retry.',
-            ),
-          );
-        }
-        return;
-      }
-
+      await _profileRepository.getOrCreateProfile(
+        uid: currentUser.uid,
+        displayName: _profileDisplayName(currentUser),
+        email: currentUser.email ?? '',
+      );
       final firebaseUser = _firebaseAuth?.currentUser;
       if (firebaseUser != null) {
         emit(Authenticated(firebaseUser));
@@ -185,21 +170,14 @@ class AuthCubit extends Cubit<AuthState> {
     }
   }
 
-  Future<void> _ensureProfileExists() async {
-    final user = _authRepository.currentUser;
-    if (user == null) return;
-
+  String _profileDisplayName(auth_data.AuthUser user) {
     final authName = user.displayName?.trim();
     final emailName = user.email?.split('@').first.trim();
-    await _profileRepository.ensureProfileExists(
-      uid: user.uid,
-      displayName: authName?.isNotEmpty == true
-          ? authName!
-          : emailName?.isNotEmpty == true
-          ? emailName!
-          : 'PocketTogether member',
-      email: user.email ?? '',
-    );
+    return authName?.isNotEmpty == true
+        ? authName!
+        : emailName?.isNotEmpty == true
+        ? emailName!
+        : 'PocketTogether member';
   }
 
   void reset() => emit(const AuthInitial());

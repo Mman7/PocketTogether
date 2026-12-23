@@ -43,7 +43,7 @@ class _LoginPageState extends State<LoginPage> {
             _AuthMessage(message: authState.errorMessage!, isError: true),
             if (authState is AuthValidationError)
               Align(
-                alignment: Alignment.centerRight,
+                alignment: Alignment.center,
                 child: TextButton.icon(
                   onPressed: authState.isLoading
                       ? null

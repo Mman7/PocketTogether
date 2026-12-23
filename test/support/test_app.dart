@@ -123,12 +123,12 @@ class FakeProfileRepository implements ProfileRepository {
   }
 
   @override
-  Future<void> ensureProfileExists({
+  Future<UserProfile> getOrCreateProfile({
     required String uid,
     required String displayName,
     required String email,
   }) async {
-    profiles.putIfAbsent(
+    final profile = profiles.putIfAbsent(
       uid,
       () => UserProfile(
         uid: uid,
@@ -136,6 +136,7 @@ class FakeProfileRepository implements ProfileRepository {
         email: email.trim(),
       ),
     );
+    return profile;
   }
 
   @override

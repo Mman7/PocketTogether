@@ -32,7 +32,7 @@ class FirebaseProfileRepository implements ProfileRepository {
   );
 
   @override
-  Future<void> ensureProfileExists({
+  Future<UserProfile> getOrCreateProfile({
     required String uid,
     required String displayName,
     required String email,
@@ -42,13 +42,21 @@ class FirebaseProfileRepository implements ProfileRepository {
     final snapshot = await document.get(GetOptions(source: Source.server));
     if (!snapshot.exists) {
       await document.set(_newProfileData(displayName, email));
-      return;
+      return UserProfile(uid: uid, displayName: displayName.trim(), email: email.trim());
     }
 
     final trimmedEmail = email.trim();
     if (trimmedEmail.isNotEmpty && snapshot.data()?['email'] != trimmedEmail) {
       await document.set({'email': trimmedEmail}, SetOptions(merge: true));
     }
+    final data = snapshot.data()!;
+    return UserProfile(
+      uid: uid,
+      displayName: _string(data['displayName']) ?? '',
+      email: trimmedEmail.isNotEmpty ? trimmedEmail : _string(data['email']),
+      createdAt: _dateValue(data['createdAt']),
+      updatedAt: _dateValue(data['updatedAt']),
+    );
   });
 
   @override

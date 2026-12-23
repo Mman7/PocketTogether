@@ -7,7 +7,7 @@ abstract interface class ProfileRepository {
     required String email,
   });
 
-  Future<void> ensureProfileExists({
+  Future<UserProfile> getOrCreateProfile({
     required String uid,
     required String displayName,
     required String email,
