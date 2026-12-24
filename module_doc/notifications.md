@@ -90,7 +90,7 @@ After parsing, `lib/app/app.dart` routes expense notifications to `/rooms?tab=hi
 
 ## Delivery and development limits
 
-Push delivery is best effort, not a transaction guarantee. The Firestore activity log is the source for durable in-app history. The configured Firebase emulators do not deliver FCM messages, so push delivery needs a real Firebase project and a supported device/browser configuration. This app currently uses `getToken()` and the token-targeted Admin SDK send API. Firebase's current guidance describes a transition from registration tokens to Firebase Installation IDs (FIDs) and marks token APIs deprecated, so review the [migration guide](https://firebase.google.com/docs/cloud-messaging/migrate/tokens-to-fids) before changing registration or send code.
+Push delivery is best effort, not a transaction guarantee. The Firestore activity log is the source for durable in-app history. The configured Firebase emulators do not deliver FCM messages, so push delivery needs a real Firebase project and a supported Android device configuration. This app currently uses `getToken()` and the token-targeted Admin SDK send API. Firebase's current guidance describes a transition from registration tokens to Firebase Installation IDs (FIDs) and marks token APIs deprecated, so review the [migration guide](https://firebase.google.com/docs/cloud-messaging/migrate/tokens-to-fids) before changing registration or send code.
 
 ## Changing the contract
 
