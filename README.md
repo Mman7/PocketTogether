@@ -420,6 +420,18 @@ That script builds TypeScript and starts the Auth, Firestore, and Functions emul
 6. Add a focused Flutter widget/unit test or Functions test for the behavior.
 7. Format and run checks before opening a pull request.
 
+GitHub Actions runs Flutter formatting, analysis, tests, and a debug Android build, plus the Cloud Functions build and tests, for pull requests and pushes to `main`.
+
+### Prepare an Android release build
+
+Release builds require a signing keystore and `android/key.properties`. Copy `android/key.properties.example` to `android/key.properties`, set its values to the release keystore credentials, and keep both the properties file and keystore out of Git. The repository currently ignores `pockettogether-release.jks` at the root. Build an Android App Bundle with:
+
+```powershell
+flutter build appbundle --release
+```
+
+The Android application ID is `com.example.ffta`; change it to the final Play Store ID before publishing if that is not the intended identifier. Use the established signing key if this app has been published previously.
+
 Useful commands:
 
 ```powershell
@@ -471,7 +483,7 @@ There is no checked-in end-to-end mobile test suite, no emulator seed script, an
 
 ### Known limitations
 
-- The repository has no production deployment workflow, CI configuration, or declared license.
+- The repository has no production deployment workflow or declared license. CI runs automated checks but does not deploy Firebase or publish an app.
 - FCM behavior is not covered by emulator or integration tests.
 - There is no seed-data command for local emulators.
 - The Android target is configured in the repository; other Flutter platforms are not documented as configured targets.
@@ -480,7 +492,6 @@ There is no checked-in end-to-end mobile test suite, no emulator seed script, an
 
 ### Possible next steps
 
-- Add CI for Flutter analysis/tests and Functions build/tests.
 - Add Firestore emulator integration tests and local seed data.
 - Add notification delivery and retry coverage.
 - Add direct deep links to a room or expense.

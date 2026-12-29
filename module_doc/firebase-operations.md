@@ -58,6 +58,8 @@ From the repository root, after confirming the active Firebase project and revie
 firebase deploy --only functions,firestore:rules,firestore:indexes
 ```
 
+This command deploys to the Firebase CLI's active project. Confirm it first with `firebase use` and explicitly select the intended project when needed. The checked-in `.firebaserc` default is `ffta-85df5`; do not assume it is a production project.
+
 The source of truth for access is `firestore.rules`; composite activity query indexes are in `firestore.indexes.json`. Shared room and expense writes are performed by callable Functions using the Admin SDK, so backend authorization checks must be maintained alongside rules. Admin SDK access bypasses Firestore rules.
 
 ## Rebuild expense summaries

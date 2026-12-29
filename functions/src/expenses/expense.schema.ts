@@ -56,6 +56,22 @@ export function parseExpenseInput(
   if (Object.keys(data.splitAmountsInCents).length === 0 || splitTotal !== data.amountInCents) {
     throw new HttpsError('invalid-argument', 'Split amounts must equal the expense amount.');
   }
+  if (data.category === 'Transfer') {
+    const recipient = data.transferToUserId;
+    const splitParticipants = Object.keys(data.splitAmountsInCents);
+    if (
+      recipient == null ||
+      recipient === data.paidByUserId ||
+      splitParticipants.length !== 1 ||
+      splitParticipants[0] !== recipient ||
+      data.splitAmountsInCents[recipient] !== data.amountInCents
+    ) {
+      throw new HttpsError(
+        'invalid-argument',
+        'A transfer must be split entirely to a different room member.',
+      );
+    }
+  }
   if (requireCreator && data.createdByUserId !== uid) {
     throw new HttpsError('permission-denied', 'You can only create your own expenses.');
   }

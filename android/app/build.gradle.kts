@@ -36,45 +36,64 @@ android {
     }
 
     signingConfigs {
-        create("release") {
-            val requiredProperties = listOf(
-                "storePassword",
-                "keyPassword",
-                "keyAlias",
-                "storeFile",
-            )
-
-            val missingProperties = requiredProperties.filter {
-                keystoreProperties.getProperty(it).isNullOrBlank()
-            }
-
-            if (missingProperties.isNotEmpty()) {
-                throw GradleException(
-                    "Missing release signing properties: " +
-                        missingProperties.joinToString(", ")
+        if (keystorePropertiesFile.exists()) {
+            create("release") {
+                val requiredProperties = listOf(
+                    "storePassword",
+                    "keyPassword",
+                    "keyAlias",
+                    "storeFile",
                 )
+
+                val missingProperties = requiredProperties.filter {
+                    keystoreProperties.getProperty(it).isNullOrBlank()
+                }
+
+                if (missingProperties.isNotEmpty()) {
+                    throw GradleException(
+                        "Missing release signing properties: " +
+                            missingProperties.joinToString(", ")
+                    )
+                }
+
+                val releaseKeystoreFile =
+                    file(keystoreProperties.getProperty("storeFile"))
+
+                if (!releaseKeystoreFile.isFile) {
+                    throw GradleException(
+                        "Release keystore does not exist: " +
+                            releaseKeystoreFile.absolutePath
+                    )
+                }
+
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                storeFile = releaseKeystoreFile
             }
-
-            val releaseKeystoreFile =
-                file(keystoreProperties.getProperty("storeFile"))
-
-            if (!releaseKeystoreFile.isFile) {
-                throw GradleException(
-                    "Release keystore does not exist: " +
-                        releaseKeystoreFile.absolutePath
-                )
-            }
-
-            storePassword = keystoreProperties.getProperty("storePassword")
-            keyPassword = keystoreProperties.getProperty("keyPassword")
-            keyAlias = keystoreProperties.getProperty("keyAlias")
-            storeFile = releaseKeystoreFile
         }
     }
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("release")
+            if (keystorePropertiesFile.exists()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
+    }
+}
+
+// A missing keystore should not block debug builds (including CI), but release
+// artifacts must never silently build without the app's release signing key.
+tasks.configureEach {
+    if (name.contains("Release", ignoreCase = true)) {
+        doFirst {
+            if (!keystorePropertiesFile.exists()) {
+                throw GradleException(
+                    "Release signing is not configured. Create android/key.properties " +
+                        "from android/key.properties.example and provide the release keystore."
+                )
+            }
         }
     }
 }

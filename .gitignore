@@ -49,3 +49,4 @@ app.*.map.json
 
 # secret files
 pockettogether-release.jks
+android/key.properties
