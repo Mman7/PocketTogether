@@ -42,7 +42,11 @@ class FirebaseProfileRepository implements ProfileRepository {
     final snapshot = await document.get(GetOptions(source: Source.server));
     if (!snapshot.exists) {
       await document.set(_newProfileData(displayName, email));
-      return UserProfile(uid: uid, displayName: displayName.trim(), email: email.trim());
+      return UserProfile(
+        uid: uid,
+        displayName: displayName.trim(),
+        email: email.trim(),
+      );
     }
 
     final trimmedEmail = email.trim();
