@@ -87,7 +87,7 @@ Room creation, membership changes, expense mutations, activity records, summary 
 
 Firebase Cloud Messaging is implemented for expense-created, expense-updated, and member-joined notifications.
 
-- Device tokens are stored under the signed-in user's `fcmTokens` subcollection and removed when invalid or when the user changes.
+- Firebase Installation IDs are stored under the signed-in user's `fcmTokens` subcollection and removed when invalid or when the user changes. Cloud Functions also continue sending to legacy token records during migration.
 - Foreground messages are shown as an in-app snackbar.
 - Tapping a notification opens the rooms screen; expense notifications select the history tab.
 - Background message handling initializes Firebase. The repository does not implement a separate local notification UI for background messages.
@@ -223,7 +223,7 @@ Important boundaries:
 | Path | Purpose | Client access |
 | --- | --- | --- |
 | `users/{userId}` | User profile with display name and email | The owner can read/create/update their own profile. Deletes are disabled. |
-| `users/{userId}/fcmTokens/{tokenId}` | FCM registration token, platform, and timestamps | The owner can create/update/read/delete their own tokens. |
+| `users/{userId}/fcmTokens/{tokenId}` | FCM installation ID or legacy registration token, platform, and timestamps | The owner can create/update/read/delete their own registrations. |
 | `rooms/{roomId}` | Room name, currency, owner IDs, timestamps, and `memberIds` | Room members can read. Direct client writes are denied. |
 | `rooms/{roomId}/members/{userId}` | Membership snapshot with role and `joinedAt` | Room members can read. Writes are server-only. |
 | `rooms/{roomId}/expenses/{expenseId}` | Expense source records | Room members can read. Writes are server-only. |
@@ -311,7 +311,7 @@ Callable validation errors use Firebase `HttpsError` codes such as `unauthentica
 - Firebase Authentication supplies the user identity used by both the app and callable Functions.
 - Firestore rules allow signed-in users to read only rooms whose `memberIds` contain their UID.
 - Room members can read members, expenses, summaries, and activity logs, but direct client writes to those collections are denied.
-- FCM token writes are restricted to the authenticated owner and require string `token` and `platform` fields.
+- FCM registration writes are restricted to the authenticated owner and require a string `fid` or legacy `token`, plus a string `platform` field.
 - Cloud Functions repeat membership and owner checks with the Admin SDK because Admin SDK writes bypass Firestore Security Rules.
 - Expense callables validate the room member making the request, every payer/split participant, positive safe integer amounts, and exact split totals.
 - Client-side form validation improves UX but is not the security boundary.

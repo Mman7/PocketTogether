@@ -1,6 +1,6 @@
 import { getApps, getApp, initializeApp } from 'firebase-admin/app';
 import { FieldValue, Firestore } from 'firebase-admin/firestore';
-import { getMessaging } from 'firebase-admin/messaging';
+import { BatchResponse, getMessaging } from 'firebase-admin/messaging';
 
 import { RoomNotification } from './notification.types';
 
@@ -39,7 +39,7 @@ export async function notifyRoomMembers(
   const memberIds = room.get('memberIds');
   if (!Array.isArray(memberIds)) return;
 
-  const tokenDocuments = (
+  const registrationDocuments = (
     await Promise.all(
       memberIds
         .filter((memberId): memberId is string =>
@@ -51,32 +51,47 @@ export async function notifyRoomMembers(
     )
   ).flatMap((snapshot) => snapshot.docs);
 
-  for (let offset = 0; offset < tokenDocuments.length; offset += 500) {
-    const batch = tokenDocuments.slice(offset, offset + 500);
-    const tokens = batch
-      .map((document) => document.get('token'))
-      .filter((token): token is string => typeof token === 'string' && token.length > 0);
-    if (tokens.length === 0) continue;
+  for (let offset = 0; offset < registrationDocuments.length; offset += 500) {
+    const batch = registrationDocuments.slice(offset, offset + 500);
+    for (const field of ['fid', 'token'] as const) {
+      const targets = batch.flatMap((document) => {
+        const value = document.get(field);
+        return typeof value === 'string' && value.length > 0
+          ? [{ document, value }]
+          : [];
+      });
+      if (targets.length === 0) continue;
 
-    const result = await messaging.sendEachForMulticast({
-      tokens,
-      notification: { title: notification.title, body: notification.body },
-      data: notification.data,
-    });
-    await Promise.all(
-      result.responses.map((response, index) => {
-        if (response.success) return Promise.resolve();
-        const code = response.error?.code;
-        if (
-          code !== 'messaging/registration-token-not-registered' &&
-          code !== 'messaging/invalid-registration-token'
-        ) {
-          console.error('FCM delivery failed', { code });
-          return Promise.resolve();
-        }
-        return batch[index].ref.delete();
-      }),
-    );
+      const message = {
+        notification: { title: notification.title, body: notification.body },
+        data: notification.data,
+      };
+      const result: BatchResponse =
+        field === 'fid'
+          ? await messaging.sendEachForMulticast({
+              ...message,
+              fids: targets.map(({ value }) => value),
+            })
+          : await messaging.sendEachForMulticast({
+              ...message,
+              tokens: targets.map(({ value }) => value),
+            });
+
+      await Promise.all(
+        result.responses.map((response, index) => {
+          if (response.success) return Promise.resolve();
+          const code = response.error?.code;
+          if (
+            code !== 'messaging/registration-token-not-registered' &&
+            code !== 'messaging/invalid-registration-token'
+          ) {
+            console.error('FCM delivery failed', { code });
+            return Promise.resolve();
+          }
+          return targets[index].document.ref.delete();
+        }),
+      );
+    }
   }
 
   await eventRef.update({ status: 'sent', updatedAt: FieldValue.serverTimestamp() });

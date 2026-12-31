@@ -18,10 +18,10 @@ class FcmService {
   final FirebaseAuth _auth;
   final FirebaseFirestore _firestore;
   StreamSubscription<User?>? _authSubscription;
-  StreamSubscription<String>? _tokenSubscription;
+  StreamSubscription<String>? _registrationSubscription;
   Future<void> _operation = Future<void>.value();
   String? _currentUid;
-  String? _currentToken;
+  String? _currentFid;
   bool _initialized = false;
 
   Future<void> initialize() async {
@@ -45,8 +45,8 @@ class FcmService {
       );
 
       _authSubscription = _auth.authStateChanges().listen(_enqueueAuthChange);
-      _tokenSubscription = _messaging.onTokenRefresh.listen(
-        _enqueueTokenChange,
+      _registrationSubscription = _messaging.onRegistered.listen(
+        _enqueueFidChange,
       );
       await _enqueue(() => _handleAuthChange(_auth.currentUser));
     } catch (error, stackTrace) {
@@ -56,15 +56,15 @@ class FcmService {
 
   Future<void> dispose() async {
     await _authSubscription?.cancel();
-    await _tokenSubscription?.cancel();
+    await _registrationSubscription?.cancel();
   }
 
   void _enqueueAuthChange(User? user) {
     unawaited(_enqueue(() => _handleAuthChange(user)));
   }
 
-  void _enqueueTokenChange(String token) {
-    unawaited(_enqueue(() => _handleTokenChange(token)));
+  void _enqueueFidChange(String fid) {
+    unawaited(_enqueue(() => _handleFidChange(fid)));
   }
 
   Future<void> _enqueue(Future<void> Function() operation) {
@@ -79,51 +79,50 @@ class FcmService {
 
   Future<void> _handleAuthChange(User? user) async {
     if (_currentUid != null && _currentUid != user?.uid) {
-      await _deleteToken(_currentUid!, _currentToken);
+      await _deleteFid(_currentUid!, _currentFid);
     }
     _currentUid = user?.uid;
-    _currentToken = null;
+    _currentFid = null;
     if (user == null) return;
 
-    final token = await _messaging.getToken();
-    if (token != null) await _saveToken(user.uid, token);
+    await _messaging.register();
   }
 
-  Future<void> _handleTokenChange(String token) async {
+  Future<void> _handleFidChange(String fid) async {
     final uid = _currentUid ?? _auth.currentUser?.uid;
     if (uid == null) return;
-    await _saveToken(uid, token);
+    await _saveFid(uid, fid);
   }
 
-  Future<void> _saveToken(String uid, String token) async {
+  Future<void> _saveFid(String uid, String fid) async {
     _currentUid = uid;
-    _currentToken = token;
-    final tokens = _firestore
+    _currentFid = fid;
+    final registrations = _firestore
         .collection('users')
         .doc(uid)
         .collection('fcmTokens');
-    final existing = await tokens
-        .where('token', isEqualTo: token)
+    final existing = await registrations
+        .where('fid', isEqualTo: fid)
         .limit(1)
         .get();
     final reference = existing.docs.isEmpty
-        ? tokens.doc()
+        ? registrations.doc()
         : existing.docs.first.reference;
     await reference.set({
-      'token': token,
+      'fid': fid,
       'platform': _platform,
       'updatedAt': FieldValue.serverTimestamp(),
       if (existing.docs.isEmpty) 'createdAt': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
   }
 
-  Future<void> _deleteToken(String uid, String? token) async {
-    if (token == null) return;
-    final tokens = _firestore
+  Future<void> _deleteFid(String uid, String? fid) async {
+    if (fid == null) return;
+    final registrations = _firestore
         .collection('users')
         .doc(uid)
         .collection('fcmTokens');
-    final matches = await tokens.where('token', isEqualTo: token).get();
+    final matches = await registrations.where('fid', isEqualTo: fid).get();
     for (final document in matches.docs) {
       await document.reference.delete();
     }

@@ -1,10 +1,10 @@
 # Push notifications and FCM
 
-This guide follows a notification from the first app launch, through token storage and server-side sending, to display or tap handling in Flutter. Push messages are a best-effort way to alert room members. Firestore activity logs remain the durable record of what happened.
+This guide follows a notification from the first app launch, through Firebase Installation ID storage and server-side sending, to display or tap handling in Flutter. Push messages are a best-effort way to alert room members. Firestore activity logs remain the durable record of what happened.
 
 ## What FCM is
 
-Firebase Cloud Messaging (FCM) is Google's service for routing messages from a trusted application server to installed app instances. The app's Firebase Messaging SDK registers the app instance and obtains an FCM registration token. The app server stores that token and later asks FCM to send a message to it. FCM accepts the request and routes it through the platform transport: Android's transport, Apple's APNs for iOS, or Web Push for web. The platform and device deliver it to the app, where OS notification handling or app code responds based on app state.
+Firebase Cloud Messaging (FCM) is Google's service for routing messages from a trusted application server to installed app instances. The app's Firebase Messaging SDK registers the app instance and provides a Firebase Installation ID (FID). The app server stores that FID and later asks FCM to send a message to it. FCM accepts the request and routes it through the platform transport. The platform and device deliver it to the app, where OS notification handling or app code responds based on app state.
 
 FCM is the delivery service; it does not decide which PocketTogether room members should receive a message. PocketTogether's Cloud Functions choose recipients and build the message. FCM also does not store our activity history or guarantee that every push is shown. A device may be offline, notifications may be disabled, or a token may no longer be valid.
 
@@ -15,12 +15,12 @@ sequenceDiagram
     participant DB as Firestore
     participant Fn as Cloud Function
     participant OS as Platform push service / OS
-    App->>FCM: Get app-instance registration token
-    App->>DB: Save token under signed-in user
+    App->>FCM: Register app instance and receive FID
+    App->>DB: Save FID under signed-in user
     App->>Fn: Create expense or join room
     Fn->>DB: Commit mutation and activity first
-    Fn->>DB: Find current room members' tokens
-    Fn->>FCM: Send title, body, and data to tokens
+    Fn->>DB: Find current room members' registrations
+    Fn->>FCM: Send title, body, and data to FIDs or legacy tokens
     FCM->>OS: Route message to each target device
     OS-->>App: Display notification or deliver message
 ```
@@ -31,14 +31,14 @@ sequenceDiagram
 
 The same startup code creates a `NotificationHandler` and passes it into `PocketTogetherApp`. The handler subscribes to foreground messages and notification taps once the app state is set up. The background entry point is top-level and marked `@pragma('vm:entry-point')` so it can be called by the platform in a separate Flutter execution context.
 
-## 2. How the app gets its first token
+## 2. How the app gets its first FID
 
 `FcmService.initialize()` in `lib/core/notifications/fcm_service.dart` performs these steps:
 
 1. It reads the current notification permission status. If it is `notDetermined`, it asks for alert, badge, and sound permission and allows provisional permission. If permission was already decided, it does not ask again here. It then enables foreground notification presentation options.
-2. It subscribes to Firebase Authentication state changes and to `FirebaseMessaging.onTokenRefresh`.
-3. It processes the current authenticated user. If there is no signed-in user yet, it does not write a token. When a user signs in, it calls `FirebaseMessaging.instance.getToken()` to obtain the app instance's current FCM registration token.
-4. If a token is returned, it saves it in that user's Firestore subcollection. The token is a destination address for this installed app instance, not a PocketTogether user ID. A user signed in on several devices can have several token documents.
+2. It subscribes to Firebase Authentication state changes and to `FirebaseMessaging.onRegistered`.
+3. It processes the current authenticated user. If there is no signed-in user yet, it does not write a registration. When a user signs in, it calls `FirebaseMessaging.instance.register()`.
+4. When the registration stream provides an FID, it saves it in that user's Firestore subcollection. The FID addresses this installed app instance, not a PocketTogether user ID. A user signed in on several devices can have several FID documents.
 
 The path is:
 
@@ -46,15 +46,15 @@ The path is:
 users/{userId}/fcmTokens/{tokenDocumentId}
 ```
 
-Each document stores `token`, `platform`, `createdAt`, and `updatedAt`. The client searches for an existing document with the same token before writing, so refreshes update the existing record instead of creating a duplicate. The Firestore rules allow a signed-in user to read, create, update, or delete tokens only in their own user document.
+New documents store `fid`, `platform`, `createdAt`, and `updatedAt`. The client searches for an existing document with the same FID before writing, so refreshes update the existing record instead of creating a duplicate. Legacy documents can still contain `token` while clients migrate. The Firestore rules allow a signed-in user to read, create, update, or delete registrations only in their own user document.
 
-If token retrieval returns `null`, no document is saved. Initialization and queued token/auth operations catch and log errors so an FCM failure does not prevent the app from starting.
+Initialization and queued registration/auth operations catch and log errors so an FCM failure does not prevent the app from starting.
 
-## 3. Token refresh and account changes
+## 3. Registration updates and account changes
 
-FCM tokens can change. The service listens to `onTokenRefresh` and saves each refreshed token for the currently signed-in user. It serializes auth and token operations through a queue to avoid racing writes.
+FCM installation IDs can change. The service listens to `onRegistered` and saves each refreshed FID for the currently signed-in user. It serializes auth and registration operations through a queue to avoid racing writes.
 
-When the signed-in account changes, the service deletes the currently known token record from the previous user's collection, sets the new user as current, gets the current FCM token, and stores it for the new user. On sign-out, the previous user's current token is removed and there is no new user to register. This is why the token is associated with an authenticated PocketTogether account even though FCM itself addresses an app installation.
+When the signed-in account changes, the service deletes the currently known FID record from the previous user's collection, sets the new user as current, registers the app instance, and stores the reported FID for the new user. On sign-out, the previous user's current FID is removed. This associates the installation with the signed-in PocketTogether account.
 
 ## 4. Who sends a notification and when
 
@@ -68,7 +68,7 @@ The Flutter client does not send pushes. Selected backend operations call `notif
 
 Room creation, room rename, member removal, and expense deletion do not currently send push notifications. Joining a room as an existing member does not emit another join notification.
 
-For expense create/update and room join, the business transaction and activity log are saved first. Notification sending happens after the transaction. A failed send therefore does not undo the expense or membership change. The backend reads current room members' `fcmTokens` documents, excludes the actor, and sends to the remaining tokens in groups of up to 500. Each FCM message contains both:
+For expense create/update and room join, the business transaction and activity log are saved first. Notification sending happens after the transaction. A failed send therefore does not undo the expense or membership change. The backend reads current room members' `fcmTokens` documents, excludes the actor, and sends to the remaining FIDs and legacy tokens in groups of up to 500. Each FCM message contains both:
 
 - A **notification payload** with a title and body, which the OS can display when the app is in the background.
 - A **data payload** with string values (`type`, `roomId`, and sometimes `expenseId`), which the app uses to validate the event and choose navigation.
@@ -90,7 +90,7 @@ After parsing, `lib/app/app.dart` routes expense notifications to `/rooms?tab=hi
 
 ## Delivery and development limits
 
-Push delivery is best effort, not a transaction guarantee. The Firestore activity log is the source for durable in-app history. The configured Firebase emulators do not deliver FCM messages, so push delivery needs a real Firebase project and a supported Android device configuration. This app currently uses `getToken()` and the token-targeted Admin SDK send API. Firebase's current guidance describes a transition from registration tokens to Firebase Installation IDs (FIDs) and marks token APIs deprecated, so review the [migration guide](https://firebase.google.com/docs/cloud-messaging/migrate/tokens-to-fids) before changing registration or send code.
+Push delivery is best effort, not a transaction guarantee. The Firestore activity log is the source for durable in-app history. The configured Firebase emulators do not deliver FCM messages, so push delivery needs a real Firebase project and a supported Android device configuration. New clients use FID registration and the Admin SDK FID multicast API; legacy token records remain supported while older clients migrate.
 
 ## Changing the contract
 
