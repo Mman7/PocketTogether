@@ -38,6 +38,9 @@ class TestAppHarness {
 }
 
 Future<void> pumpTestApp(WidgetTester tester, TestAppHarness harness) async {
+  tester.platformDispatcher.accessibilityFeaturesTestValue =
+      const FakeAccessibilityFeatures(disableAnimations: true);
+  addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
   await tester.pumpWidget(harness.app);
   await tester.pumpAndSettle();
 }

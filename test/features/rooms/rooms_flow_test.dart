@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pocket_together/features/profile/models/user.dart';
+import 'package:pocket_together/features/expenses/models/expense.dart';
 import 'package:pocket_together/features/rooms/data/room_repository.dart';
 import 'package:pocket_together/features/rooms/models/room.dart';
+import 'package:pocket_together/features/rooms/models/room_member.dart';
 import 'package:pocket_together/features/rooms/models/room_role.dart';
 
 import '../../support/test_app.dart';
@@ -49,6 +51,24 @@ void main() {
         ownerId: 'another-user',
       ),
     ]);
+    harness.roomRepository.roomMembers['japan-room'] = const [
+      RoomMember(
+        userId: 'test-user',
+        displayName: 'Alex Morgan',
+        role: RoomRole.owner,
+      ),
+    ];
+    harness.expenseRepository.expensesByRoom['japan-room'] = [
+      Expense(
+        id: 'expense-1',
+        amountInCents: 1200,
+        category: 'Food',
+        paidByUserId: 'test-user',
+        createdByUserId: 'test-user',
+        splitAmountsInCents: const {'test-user': 1200},
+        expenseDate: DateTime.now(),
+      ),
+    ];
     await pumpTestApp(tester, harness);
 
     expect(find.text('Your rooms'), findsOneWidget);
@@ -67,7 +87,7 @@ void main() {
 
     await tester.tap(find.text('Statistics'));
     await tester.pumpAndSettle();
-    expect(find.text('Spending by category'), findsOneWidget);
+    expect(find.text('Spending distribution'), findsOneWidget);
     expect(find.text('Day'), findsOneWidget);
     await tester.tap(find.text('Day'));
     await tester.pumpAndSettle();
@@ -91,7 +111,7 @@ void main() {
     harness.roomRepository.pendingCreate = completion;
     await pumpTestApp(tester, harness);
 
-    await tester.tap(find.text('Create room'));
+    await tester.tap(find.text('Create'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Create room').last);
     await tester.pumpAndSettle();
@@ -141,7 +161,7 @@ void main() {
     );
     await pumpTestApp(tester, harness);
 
-    await tester.tap(find.text('Create room'));
+    await tester.tap(find.text('Create'));
     await tester.pumpAndSettle();
     await tester.enterText(
       find.byType(TextFormField).first,
@@ -169,7 +189,7 @@ void main() {
   ) async {
     await pumpTestApp(tester, TestAppHarness(signedIn: true));
 
-    await tester.tap(find.text('Join room'));
+    await tester.tap(find.text('Join'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).at(0), 'BAD123');
     await tester.tap(find.text('Join room').last);
@@ -196,8 +216,8 @@ void main() {
 
     await pumpTestApp(tester, TestAppHarness(signedIn: true));
 
-    expect(find.text('Create room'), findsOneWidget);
-    expect(find.text('Join room'), findsOneWidget);
+    expect(find.text('Create'), findsOneWidget);
+    expect(find.text('Join'), findsOneWidget);
     expect(find.text('No rooms yet'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

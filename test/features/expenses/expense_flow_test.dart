@@ -19,7 +19,7 @@ void main() {
 
     await tester.tap(find.text('Japan Trip'));
     await tester.pumpAndSettle();
-    expect(find.text('Total spent'), findsOneWidget);
+    expect(find.text("Today's spending"), findsOneWidget);
 
     await tester.tap(find.text('Add expense'));
     await tester.pumpAndSettle();

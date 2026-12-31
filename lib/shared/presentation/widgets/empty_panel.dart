@@ -22,7 +22,12 @@ class EmptyPanel extends StatelessWidget {
       padding: EdgeInsets.all(compact ? 15 : 24),
       child: Row(
         children: [
-          Lottie.asset('assets/lottie/no_result.lottie', width: 70, height: 70),
+          Lottie.asset(
+            'assets/lottie/no_result.lottie',
+            width: 70,
+            height: 70,
+            animate: !MediaQuery.disableAnimationsOf(context),
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(

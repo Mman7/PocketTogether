@@ -53,45 +53,36 @@ export async function notifyRoomMembers(
 
   for (let offset = 0; offset < registrationDocuments.length; offset += 500) {
     const batch = registrationDocuments.slice(offset, offset + 500);
-    for (const field of ['fid', 'token'] as const) {
-      const targets = batch.flatMap((document) => {
-        const value = document.get(field);
-        return typeof value === 'string' && value.length > 0
-          ? [{ document, value }]
-          : [];
-      });
-      if (targets.length === 0) continue;
+    // Firebase Admin sends to FCM registration tokens. Firebase Installation
+    // IDs (FIDs) are not valid targets for sendEachForMulticast.
+    const targets = batch.flatMap((document) => {
+      const value = document.get('token');
+      return typeof value === 'string' && value.length > 0
+        ? [{ document, value }]
+        : [];
+    });
+    if (targets.length === 0) continue;
 
-      const message = {
-        notification: { title: notification.title, body: notification.body },
-        data: notification.data,
-      };
-      const result: BatchResponse =
-        field === 'fid'
-          ? await messaging.sendEachForMulticast({
-              ...message,
-              fids: targets.map(({ value }) => value),
-            })
-          : await messaging.sendEachForMulticast({
-              ...message,
-              tokens: targets.map(({ value }) => value),
-            });
+    const result: BatchResponse = await messaging.sendEachForMulticast({
+      notification: { title: notification.title, body: notification.body },
+      data: notification.data,
+      tokens: targets.map(({ value }) => value),
+    });
 
-      await Promise.all(
-        result.responses.map((response, index) => {
-          if (response.success) return Promise.resolve();
-          const code = response.error?.code;
-          if (
-            code !== 'messaging/registration-token-not-registered' &&
-            code !== 'messaging/invalid-registration-token'
-          ) {
-            console.error('FCM delivery failed', { code });
-            return Promise.resolve();
-          }
-          return targets[index].document.ref.delete();
-        }),
-      );
-    }
+    await Promise.all(
+      result.responses.map((response, index) => {
+        if (response.success) return Promise.resolve();
+        const code = response.error?.code;
+        if (
+          code !== 'messaging/registration-token-not-registered' &&
+          code !== 'messaging/invalid-registration-token'
+        ) {
+          console.error('FCM delivery failed', { code });
+          return Promise.resolve();
+        }
+        return targets[index].document.ref.delete();
+      }),
+    );
   }
 
   await eventRef.update({ status: 'sent', updatedAt: FieldValue.serverTimestamp() });

@@ -111,6 +111,7 @@ class _RoomExpenseHistoryPageState extends State<RoomExpenseHistoryPage> {
                     width: 100,
                     height: 100,
                     fit: BoxFit.cover,
+                    animate: !MediaQuery.disableAnimationsOf(context),
                   ),
                   const SizedBox(height: 8),
                   const Text(
